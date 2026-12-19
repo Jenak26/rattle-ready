@@ -1,0 +1,13 @@
+[package]
+name = "with-deps"
+version = "0.1.0"
+edition = "2021"
+build = "build.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+rand = "0.8"
+local-helper = { path = "../helper" }
+
+[dev-dependencies]
+proptest = "1"

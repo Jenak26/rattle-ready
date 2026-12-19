@@ -1,0 +1,30 @@
+[package]
+name = "cargo-rattle-ready"
+version = "0.1.0"
+edition = "2021"
+description = "Is your Rust ready for Rattle? Finds what stands between a Rust project and Anthropic's verified language."
+license = "Apache-2.0"
+repository = "https://github.com/Jenak26/rattle-ready"
+readme = "README.md"
+keywords = ["rattle", "verification", "cargo-subcommand", "static-analysis"]
+categories = ["development-tools::cargo-plugins", "development-tools"]
+include = ["src/**/*", "Cargo.toml", "README.md", "LICENSE", "NOTICE"]
+
+[[bin]]
+name = "cargo-rattle-ready"
+path = "src/main.rs"
+
+[dependencies]
+syn = { version = "2", features = ["full", "visit", "extra-traits"] }
+proc-macro2 = { version = "1", features = ["span-locations"] }
+quote = "1"
+toml = "0.8"
+walkdir = "2"
+glob = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
