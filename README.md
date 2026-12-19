@@ -8,6 +8,7 @@
 
 A checker that tells you what stands between your Rust project and Anthropic's verified language,<br/>plus a visual guide to Rattle for people who have never touched a proof assistant.
 
+[![CI](https://github.com/Jenak26/rattle-ready/actions/workflows/ci.yml/badge.svg)](https://github.com/Jenak26/rattle-ready/actions/workflows/ci.yml)
 ![unofficial](https://img.shields.io/badge/status-unofficial-informational)
 ![rattle](https://img.shields.io/badge/rattle-research%20preview-orange)
 ![pinned](https://img.shields.io/badge/pinned%20to-3237c14-lightgrey)
