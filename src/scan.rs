@@ -4,7 +4,6 @@ use crate::rules::{RuleId, BUILTIN_ATTRIBUTES, SUPPORTED_DERIVES, TOOL_NAMESPACE
 use proc_macro2::Span;
 use serde::Serialize;
 use std::collections::BTreeSet;
-use std::path::Path;
 use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
@@ -79,9 +78,9 @@ pub struct FileScan {
     pub macro_names: BTreeSet<String>,
 }
 
-pub fn scan_file(path: &Path, display: &str, include_tests: bool) -> Result<FileScan, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{display}: {e}"))?;
-    let file = syn::parse_file(&text).map_err(|e| {
+/// Scans one file's source text. `display` is the path shown in findings.
+pub fn scan_source(text: &str, display: &str, include_tests: bool) -> Result<FileScan, String> {
+    let file = syn::parse_file(text).map_err(|e| {
         let at = e.span().start();
         format!("{display}:{}:{}: could not parse: {e}", at.line, at.column + 1)
     })?;

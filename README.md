@@ -23,6 +23,10 @@ A checker that tells you what stands between your Rust project and Anthropic's v
 
 Point it at any Rust project. It reads your code and `Cargo.toml` and tells you what Rattle would refuse, what would behave differently, and how much proof work plain Rattle would ask for. It needs no Rattle install and no 32 GiB machine.
 
+**Try it in your browser: [jenak26.github.io/rattle-ready](https://jenak26.github.io/rattle-ready/)**. Paste a GitHub repo, pick a folder, or paste code. It's the same Rust checker compiled to WebAssembly, and your code never leaves your machine.
+
+Or install the CLI:
+
 ```bash
 cargo install --git https://github.com/Jenak26/rattle-ready
 cd your-rust-project
@@ -166,14 +170,14 @@ Rust checks `index` at runtime and panics. Rattle removes the check entirely, an
 ## The whole pipeline in one picture
 
 ```mermaid
-flowchart LR
-    A["your .rt source<br/>+ contracts"] -->|front end<br/><b>TRUSTED</b>| B["MIR<br/>(formal semantics)"]
-    B --> C["proof obligations<br/>('goals')"]
-    P["your proofs/<br/>(AnTT)"] --> D
-    C --> D{"AnTT<br/>checks proofs"}
-    D -->|all goals closed| E["verified backend<br/><b>PROVEN</b> to preserve meaning"]
-    E --> F["x86-64 Linux<br/>executable bytes"]
-    F -.->|"model of x86 + Linux<br/><b>TESTED, not proven</b>"| G["real CPU + kernel"]
+flowchart TB
+    A["your .rt source + contracts"] -->|"front end · TRUSTED"| B["MIR, with formal semantics"]
+    B --> C["proof obligations (goals)"]
+    P["your proofs/ in AnTT"] --> D
+    C --> D{"AnTT checks the proofs"}
+    D -->|"all goals closed"| E["verified backend · PROVEN to preserve meaning"]
+    E --> F["x86-64 Linux executable bytes"]
+    F -.->|"x86 + Linux model · TESTED, not proven"| G["real CPU + kernel"]
 
     style A fill:#1f2937,color:#fff
     style B fill:#1f2937,color:#fff

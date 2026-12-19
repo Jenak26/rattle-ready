@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>rattle-ready · Is your Rust ready for Rattle?</title>
+  <meta name="description" content="Check any Rust project against Anthropic's Rattle language: blockers, behavior changes and proof obligations. Runs in your browser.">
+  <meta property="og:title" content="rattle-ready · Is your Rust ready for Rattle?">
+  <meta property="og:description" content="Paste a GitHub repo and see what stands between it and Rattle, Anthropic's verified Rust-like language.">
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230b1020'/><path d='M8 17l5 5 11-12' stroke='%2334d399' stroke-width='4' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="./">rattle-ready</a>
+    <nav>
+      <a href="https://github.com/Jenak26/rattle-ready#the-guide--rattle-in-60-seconds">Guide</a>
+      <a href="https://github.com/Jenak26/rattle-ready#what-it-checks">Rules</a>
+      <a href="https://github.com/Jenak26/rattle-ready">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Is your Rust ready for Rattle?</h1>
+      <p class="lede">Check any Rust project against <a href="https://github.com/anthropics/rattle">Rattle</a>, Anthropic's verified Rust-like language. See what it would refuse, what would behave differently, and how much there would be to prove.</p>
+      <p class="privacy">Runs entirely in your browser. Your code is never uploaded.</p>
+    </section>
+
+    <section class="card" id="input">
+      <div class="tabs" role="tablist">
+        <button role="tab" class="tab active" data-tab="github" aria-selected="true">GitHub repo</button>
+        <button role="tab" class="tab" data-tab="folder" aria-selected="false">Folder</button>
+        <button role="tab" class="tab" data-tab="paste" aria-selected="false">Paste code</button>
+      </div>
+
+      <form id="form" autocomplete="off">
+        <div class="pane" data-pane="github">
+          <label for="repo">Public repository</label>
+          <input id="repo" type="text" placeholder="owner/repo or https://github.com/owner/repo" spellcheck="false">
+          <div class="examples">Try:
+            <button type="button" class="ex" data-repo="rust-lang/glob">rust-lang/glob</button>
+            <button type="button" class="ex" data-repo="BurntSushi/memchr">BurntSushi/memchr</button>
+            <button type="button" class="ex" data-repo="serde-rs/json">serde-rs/json</button>
+            <button type="button" class="ex" data-repo="BurntSushi/walkdir">BurntSushi/walkdir</button>
+          </div>
+        </div>
+        <div class="pane hidden" data-pane="folder">
+          <label for="folder">A Rust project folder on your computer</label>
+          <input id="folder" type="file" webkitdirectory directory multiple>
+          <p class="hint">Only <code>Cargo.toml</code>, <code>build.rs</code> and <code>.rs</code> files are read, and they stay on your machine.</p>
+        </div>
+        <div class="pane hidden" data-pane="paste">
+          <label for="code">One Rust file</label>
+          <textarea id="code" rows="12" spellcheck="false" placeholder="union Bits { i: u32, f: f32 }&#10;static mut COUNTER: u32 = 0;&#10;&#10;fn main() {&#10;    let v = vec![1, 2, 3];&#10;    println!(&quot;{}&quot;, v[0] + v[1]);&#10;}"></textarea>
+        </div>
+
+        <div class="actions">
+          <label class="check"><input id="tests" type="checkbox"> include tests, benches and examples</label>
+          <button id="go" type="submit">Check</button>
+        </div>
+      </form>
+      <div id="status" class="status" aria-live="polite"></div>
+    </section>
+
+    <section id="result" class="hidden" aria-live="polite"></section>
+  </main>
+
+  <footer>
+    <p>Estimates from Rattle's documentation and test suite at <a href="https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56"><code>3237c14</code></a>. It reads your code's syntax and does not run the Rattle compiler.</p>
+    <p>Unofficial. Not affiliated with or endorsed by Anthropic. <a href="https://github.com/Jenak26/rattle-ready">Source on GitHub</a> · Apache-2.0 · <span id="ver"></span></p>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

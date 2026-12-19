@@ -1,0 +1,40 @@
+name: Website
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+      - name: Build the checker for the browser
+        run: wasm-pack build --target web --release --no-typescript --out-dir web/pkg
+      - name: Keep only what the page loads
+        run: |
+          rm -f web/pkg/.gitignore web/pkg/package.json web/pkg/README.md web/pkg/LICENSE web/pkg/NOTICE
+          touch web/.nojekyll
+          ls -la web web/pkg
+      - uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./web
+          publish_branch: gh-pages
+          force_orphan: true
+          commit_message: "Deploy website"

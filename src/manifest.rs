@@ -1,79 +1,65 @@
 //! Reads Cargo.toml: workspace members, dependencies, build scripts and editions.
 
+use crate::fs::{join, Source};
 use crate::rules::RuleId;
 use crate::scan::Finding;
-use std::path::{Path, PathBuf};
 use toml::Value;
 
 pub struct Package {
     pub name: String,
     pub edition: Option<String>,
-    pub sources: Vec<PathBuf>,
+    /// Source files, relative to the project root.
+    pub sources: Vec<String>,
     pub findings: Vec<Finding>,
 }
 
-/// Loads the package or workspace at `input`, or a single `.rs` file.
-pub fn load(input: &Path, all_targets: bool) -> Result<Vec<Package>, String> {
-    if input.is_file() {
-        if input.extension().map(|e| e == "rs" || e == "rt").unwrap_or(false) {
-            let name = input.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-            return Ok(vec![Package { name, edition: None, sources: vec![input.to_path_buf()], findings: vec![] }]);
-        }
-        if input.file_name().map(|n| n == "Cargo.toml").unwrap_or(false) {
-            return load(input.parent().unwrap_or(Path::new(".")), all_targets);
-        }
-        return Err(format!("{}: expected a Rust project folder, a Cargo.toml or a .rs file", input.display()));
-    }
-    let manifest_path = input.join("Cargo.toml");
-    if !manifest_path.exists() {
+/// Loads the package or workspace at the root of `src`.
+pub fn load(src: &dyn Source, all_targets: bool) -> Result<Vec<Package>, String> {
+    let Some(text) = src.read("Cargo.toml") else {
         // A plain folder of sources.
-        let sources = rust_files(input);
+        let sources = src.rust_files("");
         if sources.is_empty() {
-            return Err(format!("{}: no Cargo.toml and no .rs files found", input.display()));
+            return Err("no Cargo.toml and no .rs files found".to_string());
         }
-        let name = input.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| ".".into());
-        return Ok(vec![Package { name, edition: None, sources, findings: vec![] }]);
-    }
-    let text = std::fs::read_to_string(&manifest_path).map_err(|e| format!("{}: {e}", manifest_path.display()))?;
-    let root: Value = toml::from_str(&text).map_err(|e| format!("{}: {e}", manifest_path.display()))?;
+        return Ok(vec![Package { name: "sources".into(), edition: None, sources, findings: vec![] }]);
+    };
+    let root: Value = toml::from_str(&text).map_err(|e| format!("Cargo.toml: {e}"))?;
     let ws = root.get("workspace");
 
     let mut packages = Vec::new();
     if root.get("package").is_some() {
-        packages.push(package(input, input, &text, &root, ws, all_targets));
+        packages.push(package(src, "", &text, &root, ws, all_targets));
     }
     if let Some(members) = ws.and_then(|w| w.get("members")).and_then(|m| m.as_array()) {
-        let excluded: Vec<PathBuf> = ws
+        let excluded: Vec<String> = ws
             .and_then(|w| w.get("exclude"))
             .and_then(|e| e.as_array())
-            .map(|a| a.iter().filter_map(|v| v.as_str()).map(|s| input.join(s)).collect())
+            .map(|a| a.iter().filter_map(|v| v.as_str()).map(|s| s.trim_start_matches("./").trim_end_matches('/').to_string()).collect())
             .unwrap_or_default();
+        let mut seen = std::collections::BTreeSet::new();
         for pattern in members.iter().filter_map(|m| m.as_str()) {
-            let full = input.join(pattern).to_string_lossy().into_owned();
-            let Ok(paths) = glob::glob(&full) else { continue };
-            for dir in paths.flatten() {
-                if dir == input || excluded.iter().any(|x| dir.starts_with(x)) {
+            for dir in src.member_dirs(pattern) {
+                if dir.is_empty() || excluded.iter().any(|x| dir == *x || dir.starts_with(&format!("{x}/"))) || !seen.insert(dir.clone()) {
                     continue;
                 }
-                let m = dir.join("Cargo.toml");
-                let Ok(t) = std::fs::read_to_string(&m) else { continue };
+                let Some(t) = src.read(&join(&dir, "Cargo.toml")) else { continue };
                 let Ok(v) = toml::from_str::<Value>(&t) else { continue };
                 if v.get("package").is_some() {
-                    packages.push(package(input, &dir, &t, &v, ws, all_targets));
+                    packages.push(package(src, &dir, &t, &v, ws, all_targets));
                 }
             }
         }
     }
     if packages.is_empty() {
-        return Err(format!("{}: no packages found", manifest_path.display()));
+        return Err("Cargo.toml: no packages found".to_string());
     }
     Ok(packages)
 }
 
-fn package(root: &Path, dir: &Path, text: &str, v: &Value, ws: Option<&Value>, all_targets: bool) -> Package {
+fn package(src: &dyn Source, dir: &str, text: &str, v: &Value, ws: Option<&Value>, all_targets: bool) -> Package {
     let pkg = v.get("package").unwrap();
     let name = pkg.get("name").and_then(|n| n.as_str()).unwrap_or("?").to_string();
-    let manifest = rel(root, &dir.join("Cargo.toml"));
+    let manifest = join(dir, "Cargo.toml");
     let mut findings = Vec::new();
     let mut add = |rule: RuleId, needle: &str, detail: String| {
         findings.push(Finding { rule, file: manifest.clone(), line: line_of(text, needle), column: 1, detail, key: None });
@@ -98,7 +84,7 @@ fn package(root: &Path, dir: &Path, text: &str, v: &Value, ws: Option<&Value>, a
     let build = match pkg.get("build") {
         Some(Value::String(s)) => Some(s.clone()),
         Some(Value::Boolean(false)) => None,
-        _ if dir.join("build.rs").exists() => Some("build.rs".to_string()),
+        _ if src.is_file(&join(dir, "build.rs")) => Some("build.rs".to_string()),
         _ => None,
     };
     if let Some(b) = build {
@@ -154,7 +140,7 @@ fn package(root: &Path, dir: &Path, text: &str, v: &Value, ws: Option<&Value>, a
     }
 
     // Sources.
-    let mut sources = rust_files(&dir.join("src"));
+    let mut sources = src.rust_files(&join(dir, "src"));
     for key in ["lib", "bin"] {
         let entries: Vec<&Value> = match v.get(key) {
             Some(Value::Array(a)) => a.iter().collect(),
@@ -163,8 +149,8 @@ fn package(root: &Path, dir: &Path, text: &str, v: &Value, ws: Option<&Value>, a
         };
         for e in entries {
             if let Some(p) = e.get("path").and_then(|p| p.as_str()) {
-                let p = dir.join(p);
-                if p.is_file() && !sources.contains(&p) {
+                let p = join(dir, p);
+                if src.is_file(&p) && !sources.contains(&p) {
                     sources.push(p);
                 }
             }
@@ -172,7 +158,7 @@ fn package(root: &Path, dir: &Path, text: &str, v: &Value, ws: Option<&Value>, a
     }
     if all_targets {
         for extra in ["tests", "benches", "examples"] {
-            sources.extend(rust_files(&dir.join(extra)));
+            sources.extend(src.rust_files(&join(dir, extra)));
         }
     }
     sources.sort();
@@ -206,28 +192,6 @@ fn is_local(spec: &Value, ws_spec: Option<&Value>) -> bool {
         }
         _ => false,
     }
-}
-
-pub fn rust_files(dir: &Path) -> Vec<PathBuf> {
-    if !dir.is_dir() {
-        return vec![];
-    }
-    walkdir::WalkDir::new(dir)
-        .into_iter()
-        .filter_entry(|e| {
-            let n = e.file_name().to_string_lossy();
-            !(e.file_type().is_dir() && (n == "target" || n.starts_with('.')))
-        })
-        .filter_map(|e| e.ok())
-        // `Path::is_file` follows symlinks, so a symlinked source file still counts.
-        .filter(|e| !e.file_type().is_dir() && e.path().is_file())
-        .map(|e| e.into_path())
-        .filter(|p| p.extension().map(|x| x == "rs" || x == "rt").unwrap_or(false))
-        .collect()
-}
-
-pub fn rel(root: &Path, p: &Path) -> String {
-    p.strip_prefix(root).unwrap_or(p).to_string_lossy().replace('\\', "/")
 }
 
 fn line_of(text: &str, needle: &str) -> usize {

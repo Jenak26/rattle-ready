@@ -1,9 +1,10 @@
 //! Collects findings across packages and renders them as text, JSON or Markdown.
 
-use crate::manifest;
+use crate::fs::Source;
+use crate::manifest::{self, Package};
 use crate::rules::{RuleId, Severity};
 use crate::scan::{self, Costs, Finding};
-use crate::{Format, Options};
+use crate::Options;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -17,6 +18,19 @@ pub struct Report {
     pub target: String,
     pub summary: Summary,
     pub packages: Vec<PackageReport>,
+    /// What each rule that fired means, keyed like `findings[].rule`.
+    pub rules: BTreeMap<RuleId, RuleInfo>,
+}
+
+#[derive(Serialize)]
+pub struct RuleInfo {
+    pub code: &'static str,
+    pub severity: Severity,
+    pub title: &'static str,
+    pub why: &'static str,
+    pub fix: &'static str,
+    pub guide: String,
+    pub source: String,
 }
 
 #[derive(Serialize)]
@@ -40,13 +54,14 @@ pub struct Summary {
     pub files_scanned: usize,
 }
 
-pub fn run(opts: &Options) -> Result<Report, String> {
-    let root = if opts.path.is_file() {
-        opts.path.parent().map(|p| p.to_path_buf()).unwrap_or_default()
-    } else {
-        opts.path.clone()
-    };
-    let packages = manifest::load(&opts.path, opts.all_targets)?;
+/// Loads the project at the root of `src` and checks it.
+pub fn run(src: &dyn Source, opts: &Options) -> Result<Report, String> {
+    let packages = manifest::load(src, opts.all_targets)?;
+    Ok(run_packages(src, packages, opts))
+}
+
+/// Checks packages that are already loaded, e.g. a single file.
+pub fn run_packages(src: &dyn Source, packages: Vec<Package>, opts: &Options) -> Report {
     let mut reports = Vec::new();
     for p in packages {
         let mut findings = p.findings;
@@ -55,10 +70,15 @@ pub fn run(opts: &Options) -> Result<Report, String> {
         let mut drops = std::collections::BTreeSet::new();
         let mut linear = std::collections::BTreeSet::new();
         let mut macros = std::collections::BTreeSet::new();
+        let mut scanned = 0;
         for f in &p.sources {
-            let display = manifest::rel(&root, f);
-            match scan::scan_file(f, &display, opts.all_targets) {
+            let Some(text) = src.read(f) else {
+                errors.push(format!("{f}: could not be read"));
+                continue;
+            };
+            match scan::scan_source(&text, f, opts.all_targets) {
                 Ok(s) => {
+                    scanned += 1;
                     findings.extend(s.findings);
                     costs.add(&s.costs);
                     drops.extend(s.drop_impls);
@@ -75,7 +95,7 @@ pub fn run(opts: &Options) -> Result<Report, String> {
         reports.push(PackageReport {
             name: p.name,
             edition: p.edition,
-            files_scanned: p.sources.len() - errors.len(),
+            files_scanned: scanned,
             parse_errors: errors,
             findings,
             costs,
@@ -104,7 +124,17 @@ pub fn run(opts: &Options) -> Result<Report, String> {
         [one] => one.name.clone(),
         many => format!("{} packages", many.len()),
     };
-    Ok(Report {
+    let rules = all
+        .iter()
+        .map(|f| f.rule)
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .map(|id| {
+            let r = id.rule();
+            (id, RuleInfo { code: r.code, severity: r.severity, title: r.title, why: r.why, fix: r.fix, guide: r.guide_url(), source: r.source_url() })
+        })
+        .collect();
+    Report {
         tool: format!("cargo-rattle-ready {}", env!("CARGO_PKG_VERSION")),
         rattle_commit: RATTLE_COMMIT,
         target,
@@ -118,7 +148,8 @@ pub fn run(opts: &Options) -> Result<Report, String> {
             files_scanned,
         },
         packages: reports,
-    })
+        rules,
+    }
 }
 
 fn plural(n: usize) -> &'static str {
@@ -165,7 +196,7 @@ impl Paint {
 }
 
 pub fn text(r: &Report, opts: &Options) -> String {
-    let p = Paint { on: opts.color && opts.format == Format::Text };
+    let p = Paint { on: opts.color };
     let mut o = String::new();
     let s = &r.summary;
     let _ = writeln!(o, "\n{} {}", p.bold("rattle-ready"), p.dim(&format!("· {} · {} file{}", r.target, s.files_scanned, plural(s.files_scanned))));

@@ -1,10 +1,8 @@
 //! cargo rattle-ready: is your Rust ready for Rattle?
 
-mod manifest;
-mod report;
-mod rules;
-mod scan;
-
+use cargo_rattle_ready::fs::Disk;
+use cargo_rattle_ready::manifest::Package;
+use cargo_rattle_ready::{report, Options};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -41,16 +39,8 @@ Rules come from Rattle at commit 3237c14. Not affiliated with Anthropic.
 https://github.com/Jenak26/rattle-ready
 ";
 
-pub struct Options {
-    pub path: PathBuf,
-    pub format: Format,
-    pub all_targets: bool,
-    pub all_locations: bool,
-    pub color: bool,
-}
-
 #[derive(PartialEq, Eq)]
-pub enum Format {
+enum Format {
     Text,
     Json,
     Markdown,
@@ -63,9 +53,9 @@ fn main() -> ExitCode {
         args.remove(0);
     }
     use std::io::IsTerminal;
+    let mut path = PathBuf::from(".");
+    let mut format = Format::Text;
     let mut opts = Options {
-        path: PathBuf::from("."),
-        format: Format::Text,
         all_targets: false,
         all_locations: false,
         color: std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none(),
@@ -81,8 +71,8 @@ fn main() -> ExitCode {
                 println!("cargo-rattle-ready {}", env!("CARGO_PKG_VERSION"));
                 return ExitCode::SUCCESS;
             }
-            "--json" => opts.format = Format::Json,
-            "--markdown" | "--md" => opts.format = Format::Markdown,
+            "--json" => format = Format::Json,
+            "--markdown" | "--md" => format = Format::Markdown,
             "--all-targets" => opts.all_targets = true,
             "--all" => opts.all_locations = true,
             "--no-color" => opts.color = false,
@@ -95,15 +85,18 @@ fn main() -> ExitCode {
                     eprintln!("error: only one PATH can be given");
                     return ExitCode::from(2);
                 }
-                opts.path = PathBuf::from(s);
+                path = PathBuf::from(s);
                 path_set = true;
             }
         }
     }
 
-    match report::run(&opts) {
+    if format != Format::Text {
+        opts.color = false;
+    }
+    match check(&path, &opts) {
         Ok(r) => {
-            let out = match opts.format {
+            let out = match format {
                 Format::Json => serde_json::to_string_pretty(&r).unwrap() + "\n",
                 Format::Markdown => report::markdown(&r, &opts),
                 Format::Text => report::text(&r, &opts),
@@ -120,4 +113,26 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+/// A project folder, a Cargo.toml, or a single source file.
+fn check(path: &std::path::Path, opts: &Options) -> Result<report::Report, String> {
+    let shown = path.display().to_string();
+    if path.is_file() {
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).map(|p| p.to_path_buf()).unwrap_or_else(|| PathBuf::from("."));
+        if name == "Cargo.toml" {
+            return report::run(&Disk::new(parent), opts).map_err(|e| format!("{shown}: {e}"));
+        }
+        if name.ends_with(".rs") || name.ends_with(".rt") {
+            let stem = name.trim_end_matches(".rs").trim_end_matches(".rt").to_string();
+            let pkg = Package { name: stem, edition: None, sources: vec![name], findings: vec![] };
+            return Ok(report::run_packages(&Disk::new(parent), vec![pkg], opts));
+        }
+        return Err(format!("{shown}: expected a Rust project folder, a Cargo.toml or a .rs file"));
+    }
+    if !path.is_dir() {
+        return Err(format!("{shown}: no such file or folder"));
+    }
+    report::run(&Disk::new(path), opts).map_err(|e| format!("{shown}: {e}"))
 }
