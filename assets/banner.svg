@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1020"/>
+      <stop offset="1" stop-color="#151a2e"/>
+    </linearGradient>
+    <linearGradient id="flow" x1="0" x2="1">
+      <stop offset="0" stop-color="#a78bfa"/>
+      <stop offset="1" stop-color="#34d399"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="320" fill="url(#bg)"/>
+  <g fill="#1f2a44" font-size="13">
+    <text x="40" y="40">48 89 f8 48 39 f7 48 0f 42 c6 c3 48 8b 07 48 8b 04 f0</text>
+    <text x="760" y="40">0f 1f 44 00 00 55 48 89 e5 41 57 41 56 53 50 48 89 fb</text>
+    <text x="40" y="300">requires { index &lt; length self.now }   ensures { result ≡ specs.larger x y }</text>
+    <text x="1240" y="300" text-anchor="end">λ known. elim branch [ inl ↦ grind_qf | inr ↦ grind_qf ]</text>
+  </g>
+  <text x="640" y="128" text-anchor="middle" fill="#f8fafc" font-size="64" font-weight="700">rattle-ready</text>
+  <text x="640" y="170" text-anchor="middle" fill="#94a3b8" font-size="22">is your Rust ready for proofs down to the bytes?</text>
+  <g font-size="18" text-anchor="middle">
+    <rect x="250" y="205" width="170" height="44" rx="10" fill="#1e293b" stroke="#a78bfa" stroke-width="2"/>
+    <text x="335" y="233" fill="#e2e8f0">source.rt</text>
+    <rect x="555" y="205" width="170" height="44" rx="10" fill="#1e293b" stroke="#8fb0d9" stroke-width="2"/>
+    <text x="640" y="233" fill="#e2e8f0">MIR + proofs</text>
+    <rect x="860" y="205" width="170" height="44" rx="10" fill="#1e293b" stroke="#34d399" stroke-width="2"/>
+    <text x="945" y="233" fill="#e2e8f0">x86 bytes</text>
+  </g>
+  <g stroke-width="3" fill="none">
+    <path d="M425 227 H548" stroke="#fbbf24"/><path d="M730 227 H853" stroke="#34d399"/>
+  </g>
+  <path d="M548 221 l9 6 l-9 6z" fill="#fbbf24"/><path d="M853 221 l9 6 l-9 6z" fill="#34d399"/>
+  <text x="489" y="217" text-anchor="middle" fill="#fbbf24" font-size="12">trusted</text>
+  <text x="792" y="217" text-anchor="middle" fill="#34d399" font-size="12">proven</text>
+</svg>
